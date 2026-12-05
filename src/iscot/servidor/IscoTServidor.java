@@ -3,11 +3,13 @@ package iscot.servidor;
 import java.io.IOException;
 import java.net.ServerSocket; 
 import java.net.Socket; //representa a ligacao com um cliente
+import java.util.ArrayList;
+import java.util.List;
 
 public class IscoTServidor {
-    
+
 public static void main(String[]args) { 
-   if(args.length != 1) { //servidor espera um argumento que é o nr do porto onde vai ficar à escuta
+     if(args.length != 1) { //servidor espera um argumento que é o nr do porto onde vai ficar à escuta
     System.out.println("Insira o porto do servidor");
     return;
    }
@@ -21,6 +23,19 @@ public static void main(String[]args) {
     return;
    }
 
+   try{
+    new IscoTServidor().StartServer(porto);
+   }catch (IOException e){
+    System.err.println("Problema na ligação:" + e.getMessage());
+   }
+    
+  } 
+   
+
+ private void StartServer(int porto) throws IOException{
+    
+  List<DealWithCliente> clientes = new ArrayList<>();
+
    try(ServerSocket servidor = new ServerSocket(porto)){//abre um porto de escuta no servidor e fica a espera de ligacoes
     System.out.println("à espera de clientes no porto" + porto);
 
@@ -30,13 +45,8 @@ public static void main(String[]args) {
                                               //qd o cliente liga, o servidor devolve um socket(representa a ligacao) e fica guardado em cliente
         System.out.println("cliente ligado: "+ cliente.getRemoteSocketAddress());
 
-        DealWithCliente dealWithCliente = new DealWithCliente(cliente);
+        DealWithCliente dealWithCliente = new DealWithCliente(cliente, clientes);
         dealWithCliente.start();
-    
-  } 
-   
-   }catch (IOException e){ 
-    System.err.println("problema na logacao:" + e.getMessage());
-   }
-}
+    }
+ }
 }
