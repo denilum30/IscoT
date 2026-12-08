@@ -2,6 +2,8 @@ package iscot.client;
 
 import java.awt.BorderLayout;
 import java.io.IOException;
+import java.io.ObjectOutputStream;
+import java.net.Socket;
 
 import javax.swing.JFrame;
 import javax.swing.JPanel;
@@ -10,6 +12,7 @@ import iscot.client.gui.SensorControl;
 import iscot.enums.Areas;
 import iscot.enums.Type;
 import iscot.events.HumiditySensorEvent;
+import iscot.events.RegistrationEvent;
 import iscot.events.Event;
 
 public class HumiditySensor {
@@ -28,11 +31,34 @@ public class HumiditySensor {
 			System.err.println("Invalid arguments!");
 		}
 		else {
-			// TODO connect to the server
-
-			// TODO register with the server
+			int porto;
 			Areas area=Areas.valueOf(args[2]);
-			
+
+			try{
+				porto = Integer.parseInt(args[1]);
+			}catch(NumberFormatException e){
+				System.err.println("Porto tem de ser um numero");
+				return;
+			}
+
+			 try{//pedido de registo do cliente no servidor 
+        
+              Socket socket = new Socket(args[0], porto); //atraves deste socket que o sensor obtém o canal parta enviar e receber inf
+              
+              //tunel de saida dos dados
+              ObjectOutputStream saida = new ObjectOutputStream(socket.getOutputStream()); 
+
+              RegistrationEvent registo = new RegistrationEvent(area, Type.SENSOR);
+
+              saida.writeObject(registo); 
+              saida.flush();
+
+              System.out.println("pedido de registo enviado" + registo);
+            }catch(IOException e){
+                System.err.println("nao foi possivel enviar registo" + e.getMessage());
+                return;
+        }
+	
 
 			JFrame janela = new JFrame("Humidade em "+area);
 			janela.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
