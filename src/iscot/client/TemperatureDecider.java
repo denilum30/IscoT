@@ -14,8 +14,7 @@ import iscot.events.RegistrationEvent;
 import iscot.events.TemperatureSensorEvent;
 
 public class TemperatureDecider {
-
-    // valor nao vem do enunciado, confirmar com o stor
+ // valor nao vem do enunciado, confirmar com o stor
     // o enunciado diz so "ultrapassagem de dada temperatura"
     // o enunciado nao diz que temperatura alvo usar (tem de estar entre 16 e 30, limite do ACIcon)
     // O enunciado nao pede ordens de desligar, por isso este decisor so envia Frio ou Aquecimento.
@@ -26,18 +25,26 @@ public class TemperatureDecider {
     private static final double ALVO_AQUECIMENTO = 21.0;
 
     public static void main(String[] args) {
-        if (args.length != 3) {
-            System.err.println("Uso: <host> <porto> <area>");
+        if (args.length != 4) {
+            System.err.println("Uso: <host> <porto> <area> <tipo>");
             return;
         }
 
         int porto;
         Areas area = Areas.valueOf(args[2]);
+        Type tipo;
 
         try {
             porto = Integer.parseInt(args[1]);
         } catch (NumberFormatException e) {
             System.err.println("O porto tem de ser um numero.");
+            return;
+        }
+
+        try {
+            tipo = Type.valueOf(args[3]);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Tipo inexistente: " + args[3] + " (valores: SENSOR, DECIDER, ACTUATOR). Ligacao recusada.");
             return;
         }
 
@@ -48,7 +55,7 @@ public class TemperatureDecider {
             saida.flush();
             ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
 
-            RegistrationEvent registo = new RegistrationEvent(area, Type.DECIDER, TemperatureSensorEvent.class);
+            RegistrationEvent registo = new RegistrationEvent(area, tipo, TemperatureSensorEvent.class);
             saida.writeObject(registo);
             saida.flush();
 

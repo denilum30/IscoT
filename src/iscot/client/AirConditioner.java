@@ -88,18 +88,26 @@ public class AirConditioner {
     }
 
     public static void main(String[] args) {
-        if (args.length != 3) {
-            System.err.println("Uso: <host> <porto> <area>");
+        if (args.length != 4) {
+            System.err.println("Uso: <host> <porto> <area> <tipo>");
             return;
         }
 
         int porto;
         Areas area = Areas.valueOf(args[2]);
+        Type tipo;
 
         try {
             porto = Integer.parseInt(args[1]);
         } catch (NumberFormatException e) {
             System.err.println("O porto tem de ser um numero.");
+            return;
+        }
+
+        try {
+            tipo = Type.valueOf(args[3]);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Tipo inexistente: " + args[3] + " (valores: SENSOR, DECIDER, ACTUATOR). Ligacao recusada.");
             return;
         }
 
@@ -113,14 +121,14 @@ public class AirConditioner {
                 saida.flush();
                 ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
 
-                // O ar condicionado trata duas ordens: um registo por cada uma
+                // O ar condicionado trata DUAS ordens: um registo por cada uma
                 RegistrationEvent registoTemp =
-                        new RegistrationEvent(area, Type.ACTUATOR, AreaTemperatureOrderEvent.class);
+                        new RegistrationEvent(area, tipo, AreaTemperatureOrderEvent.class);
                 saida.writeObject(registoTemp);
                 saida.flush();
 
                 RegistrationEvent registoVent =
-                        new RegistrationEvent(area, Type.ACTUATOR, AreaVentilationOrderEvent.class);
+                        new RegistrationEvent(area, tipo, AreaVentilationOrderEvent.class);
                 saida.writeObject(registoVent);
                 saida.flush();
 

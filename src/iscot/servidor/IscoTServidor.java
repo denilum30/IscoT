@@ -10,18 +10,15 @@ import java.util.Map;
 
 import iscot.enums.Type;
 import iscot.events.Event;
-import iscot.events.HighLevelOrderEvent;
 import iscot.events.RegistrationEvent;
-import iscot.events.SensorEvent;
 
 public class IscoTServidor {
 
-    // Mapas de registo partilhados por tópico
+    private final Map<String, List<DealWithCliente>> sensoresMap = new HashMap<>();
     private final Map<String, List<DealWithCliente>> decisoresMap = new HashMap<>();
     private final Map<String, List<DealWithCliente>> atuadoresMap = new HashMap<>();
-    private final Map<String, List<DealWithCliente>> sensoresMap = new HashMap<>();
 
-    // Mapas de filas de eventos por tópico (Produtor-Consumidor)
+    // Uma fila por topico (area:classe do evento)
     private final Map<String, EventQueue> filasPorTopico = new HashMap<>();
 
     public static void main(String[] args) {
@@ -60,43 +57,53 @@ public class IscoTServidor {
     }
 
     public synchronized EventQueue obterFila(String chave) {
-        return filasPorTopico.computeIfAbsent(chave, k -> new EventQueue());
+        EventQueue fila = filasPorTopico.get(chave);
+        if (fila == null) {
+            fila = new EventQueue();
+            filasPorTopico.put(chave, fila);
+            fila.iniciar();
+        }
+        return fila;
     }
 
     public synchronized void registarCliente(RegistrationEvent registo, DealWithCliente dwc) {
-        if (registo.getType() == Type.SENSOR) {
-    String chave = registo.getArea().name();
-    List<DealWithCliente> lista = sensoresMap.get(chave);
-    if (lista == null) {
-        lista = new ArrayList<>();
-        sensoresMap.put(chave, lista);
-    }
-    lista.add(dwc);
-    System.out.println("Sensor registado para a área: " + registo.getArea());
-    return;
-}
+        Map<String, List<DealWithCliente>> mapaAlvo;
+        String chave;
 
-        if (registo.getTargetEventClass() == null) {
-            System.err.println("Registo inválido: Decisor/Atuador sem targetEventClass");
+        if (registo.getType() == Type.SENSOR) {
+            mapaAlvo = sensoresMap;
+            chave = registo.getArea().name();
+        } else if (registo.getType() == Type.DECIDER || registo.getType() == Type.ACTUATOR) {
+            if (registo.getTargetEventClass() == null) {
+                System.err.println("Registo inválido: Decisor/Atuador sem targetEventClass");
+                return;
+            }
+            mapaAlvo = (registo.getType() == Type.DECIDER) ? decisoresMap : atuadoresMap;
+            chave = registo.getArea().name() + ":" + registo.getTargetEventClass().getName();
+        } else {
+            System.out.println("Tipo " + registo.getType() + " ignorado.");
             return;
         }
 
-        String chave = registo.getArea().name() + ":" + registo.getTargetEventClass().getName();
-        Map<String, List<DealWithCliente>> mapaAlvo = (registo.getType() == Type.DECIDER) ? decisoresMap : atuadoresMap;
-
-        mapaAlvo.computeIfAbsent(chave, k -> new ArrayList<>()).add(dwc);
+        List<DealWithCliente> lista = mapaAlvo.get(chave);
+        if (lista == null) {
+            lista = new ArrayList<>();
+            mapaAlvo.put(chave, lista);
+        }
+        lista.add(dwc);
         System.out.println("Cliente " + registo.getType() + " registado com a chave: " + chave);
     }
 
-    public synchronized void encaminharEvento(Event evento) {
-        
-    String chave = evento.getArea().name() + ":" + evento.getClass().getName();
-    obterFila(chave).put(evento);  
-    System.out.println("Evento colocado na fila: " + chave);
-}
-    
+    public void encaminharEvento(Event evento) {
+        String chave = evento.getArea().name() + ":" + evento.getClass().getName();
+        obterFila(chave).put(evento);
+        System.out.println("Evento colocado na fila: " + chave);
+    }
 
     public synchronized void removerCliente(DealWithCliente dwc) {
+        for (List<DealWithCliente> lista : sensoresMap.values()) {
+            lista.remove(dwc);
+        }
         for (List<DealWithCliente> lista : decisoresMap.values()) {
             lista.remove(dwc);
         }
@@ -104,9 +111,5 @@ public class IscoTServidor {
             lista.remove(dwc);
         }
         System.out.println("Cliente removido das estruturas do servidor.");
-    
-    for (List<DealWithCliente> lista : sensoresMap.values()) {
-    lista.remove(dwc);
-}
     }
 }

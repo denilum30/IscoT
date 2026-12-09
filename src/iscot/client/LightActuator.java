@@ -42,7 +42,7 @@ public class LightActuator {
         janela.setVisible(true);
     }
 
-    public void handle(Event e) { 
+    public void handle(Event e) {
         if (e instanceof AreaLightingOrderEvent) {
             AreaLightingOrderEvent ordem = (AreaLightingOrderEvent) e;
             luz.setLigada(ordem.isOn());
@@ -60,24 +60,32 @@ public class LightActuator {
     }
 
     public static void main(String[] args) {
-        if (args.length != 3) {
-            System.err.println("Argumentos inválidos!");
+        if (args.length != 4) {
+            System.err.println("Uso: <host> <porto> <area> <tipo>");
             return;
         }
 
         int porto;
         Areas area = Areas.valueOf(args[2]);
+        Type tipo;
 
         try {
             porto = Integer.parseInt(args[1]);
         } catch (NumberFormatException e) {
-            System.err.println("O porto tem de ser um número.");
+            System.err.println("O porto tem de ser um numero.");
+            return;
+        }
+
+        try {
+            tipo = Type.valueOf(args[3]);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Tipo inexistente: " + args[3] + " (valores: SENSOR, DECIDER, ACTUATOR). Ligacao recusada.");
             return;
         }
 
         LightActuator atuador = new LightActuator(area);
 
-        // Lançar a escuta de rede numa Thread separada da GUI
+        
         new Thread(() -> {
             try {
                 Socket socket = new Socket(args[0], porto);
@@ -86,14 +94,13 @@ public class LightActuator {
                 saida.flush();
                 ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
 
-                // Registar no servidor indicando a ordem de iluminação que trata
-                RegistrationEvent registo = new RegistrationEvent(area, Type.ACTUATOR, AreaLightingOrderEvent.class);
+                // Regista e indicando a ordem que trata
+                RegistrationEvent registo = new RegistrationEvent(area, tipo, AreaLightingOrderEvent.class);
                 saida.writeObject(registo);
                 saida.flush();
 
                 System.out.println("Pedido de registo enviado: " + registo);
 
-                // Ciclo de leitura contínuo
                 while (true) {
                     Object recebido = entrada.readObject();
                     if (recebido instanceof Event) {
@@ -104,11 +111,11 @@ public class LightActuator {
                 }
 
             } catch (EOFException e) {
-                System.out.println("Ligação ao servidor terminada.");
+                System.out.println("Ligacao ao servidor terminada.");
             } catch (IOException e) {
-                System.err.println("Não foi possível manter a ligação: " + e.getMessage());
+                System.err.println("Nao foi possivel manter a ligacao: " + e.getMessage());
             } catch (ClassNotFoundException e) {
-                System.err.println("Objeto recebido não reconhecido: " + e.getMessage());
+                System.err.println("Objeto recebido nao reconhecido: " + e.getMessage());
             }
         }).start();
     }

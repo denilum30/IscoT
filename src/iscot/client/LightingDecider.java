@@ -1,3 +1,4 @@
+
 package iscot.client;
 
 import java.io.EOFException;
@@ -14,25 +15,32 @@ import iscot.events.RegistrationEvent;
 
 public class LightingDecider {
 
-    // valor nao vem do enunciado, confirmar com o stor
+   // valor nao vem do enunciado, confirmar com o stor
     // o enunciado diz so "baixa luminosidade", sem numero
     // O enunciado nao pede ordens de desligar, por isso este decisor so envia a ordem de ligar.
-    
     private static final double LUZ_MINIMA = 30.0;
 
     public static void main(String[] args) {
-        if (args.length != 3) {
-            System.err.println("Uso: <host> <porto> <area>");
+        if (args.length != 4) {
+            System.err.println("Uso: <host> <porto> <area> <tipo>");
             return;
         }
 
         int porto;
         Areas area = Areas.valueOf(args[2]);
+        Type tipo;
 
         try {
             porto = Integer.parseInt(args[1]);
         } catch (NumberFormatException e) {
             System.err.println("O porto tem de ser um numero.");
+            return;
+        }
+
+        try {
+            tipo = Type.valueOf(args[3]);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Tipo inexistente: " + args[3] + " (valores: SENSOR, DECIDER, ACTUATOR). Ligacao recusada.");
             return;
         }
 
@@ -43,7 +51,7 @@ public class LightingDecider {
             saida.flush();
             ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
 
-            RegistrationEvent registo = new RegistrationEvent(area, Type.DECIDER, LightSensorEvent.class);
+            RegistrationEvent registo = new RegistrationEvent(area, tipo, LightSensorEvent.class);
             saida.writeObject(registo);
             saida.flush();
 

@@ -18,18 +18,26 @@ import iscot.events.RegistrationEvent;
 public class GroundMoistureSensor {
 
     public static void main(String[] args) {
-        if (args.length != 3) {
-            System.err.println("Uso: <host> <porto> <area>");
+        if (args.length != 4) {
+            System.err.println("Uso: <host> <porto> <area> <tipo>");
             return;
         }
 
         int porto;
         Areas area = Areas.valueOf(args[2]);
+        Type tipo;
 
         try {
             porto = Integer.parseInt(args[1]);
         } catch (NumberFormatException e) {
-            System.err.println("Porto tem de ser um numero");
+            System.err.println("O porto tem de ser um numero.");
+            return;
+        }
+
+        try {
+            tipo = Type.valueOf(args[3]);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Tipo inexistente: " + args[3] + " (valores: SENSOR, DECIDER, ACTUATOR). Ligacao recusada.");
             return;
         }
 
@@ -39,7 +47,7 @@ public class GroundMoistureSensor {
             Socket socket = new Socket(args[0], porto);
             saida = new ObjectOutputStream(socket.getOutputStream());
 
-            RegistrationEvent registo = new RegistrationEvent(area, Type.SENSOR);
+            RegistrationEvent registo = new RegistrationEvent(area, tipo);
             saida.writeObject(registo);
             saida.flush();
 

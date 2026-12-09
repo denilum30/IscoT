@@ -13,26 +13,33 @@ import iscot.events.AreaIrrigationOrderEvent;
 import iscot.events.RegistrationEvent;
 
 public class IrrigationDecider {
-
-   // valor nao vem do enunciado, confirmar com o stor
-    // o enunciado diz so "terra seca", sem numero
-    // O enunciado nao pede ordens de desligar, por isso este decisor so envia a ordem de ligar.
+// valor nao vem do enunciado, confirmar com o stor
+// o enunciado diz so "terra seca", sem numero
+// O enunciado nao pede ordens de desligar, por isso este decisor so envia a ordem de ligar.
     
     private static final double HUMIDADE_SOLO_MINIMA = 30.0;
 
     public static void main(String[] args) {
-        if (args.length != 3) {
-            System.err.println("Uso: <host> <porto> <area>");
+        if (args.length != 4) {
+            System.err.println("Uso: <host> <porto> <area> <tipo>");
             return;
         }
 
         int porto;
         Areas area = Areas.valueOf(args[2]);
+        Type tipo;
 
         try {
             porto = Integer.parseInt(args[1]);
         } catch (NumberFormatException e) {
             System.err.println("O porto tem de ser um numero.");
+            return;
+        }
+
+        try {
+            tipo = Type.valueOf(args[3]);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Tipo inexistente: " + args[3] + " (valores: SENSOR, DECIDER, ACTUATOR). Ligacao recusada.");
             return;
         }
 
@@ -43,7 +50,7 @@ public class IrrigationDecider {
             saida.flush();
             ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
 
-            RegistrationEvent registo = new RegistrationEvent(area, Type.DECIDER, GroundMoistureSensorEvent.class);
+            RegistrationEvent registo = new RegistrationEvent(area, tipo, GroundMoistureSensorEvent.class);
             saida.writeObject(registo);
             saida.flush();
 

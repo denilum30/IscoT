@@ -18,7 +18,7 @@ public class DealWithCliente extends Thread {
     private final IscoTServidor servidor;
     private ObjectOutputStream saida;
 
-    // Um cliente pode registar-se em varias chaves
+    // Um cliente pode registar-se em varias chaves,
     // por isso pode ter varias threads consumidoras. So esta thread lhes mexe.
     private final List<Thread> consumidores = new ArrayList<>();
 
@@ -41,8 +41,9 @@ public class DealWithCliente extends Thread {
                     RegistrationEvent registo = (RegistrationEvent) recebido;
                     servidor.registarCliente(registo, this);
 
-                    // Atuador ou Decisor: inicia a thread consumidora da fila desta chave
-                    if (registo.getType() != Type.SENSOR && registo.getTargetEventClass() != null) {
+                    // Atuador ou Decisor: passa a ouvir a fila desta chave
+                    boolean consome = registo.getType() == Type.DECIDER || registo.getType() == Type.ACTUATOR;
+                    if (consome && registo.getTargetEventClass() != null) {
                         String chave = registo.getArea().name() + ":" + registo.getTargetEventClass().getName();
                         iniciarConsumidorDeFila(chave);
                     }
@@ -62,7 +63,7 @@ public class DealWithCliente extends Thread {
             System.err.println("Classe recebida não reconhecida: " + e.getMessage());
         } finally {
             for (Thread t : consumidores) {
-                t.interrupt();   // termina todos os consumidores se a ligação cair
+                t.interrupt();   // termina todos os consumidores se a ligacao cair
             }
             try {
                 servidor.removerCliente(this);
@@ -76,16 +77,23 @@ public class DealWithCliente extends Thread {
     private void iniciarConsumidorDeFila(String chave) {
         EventQueue fila = servidor.obterFila(chave);
 
+        Event inicial = fila.subscrever();
+
         Thread consumidor = new Thread(() -> {
+            Event ultimo = inicial;   // ultimo evento ja tratado por este cliente
             try {
                 while (!Thread.currentThread().isInterrupted()) {
-                    Event evento = fila.get();   // bloqueia em wait() ate haver evento
-                    enviarEvento(evento);
+                    Event evento = fila.get(ultimo);   // espera por um evento novo a cabeca da fila
+                    enviarEvento(evento);              // entrega ao cliente remoto
+                    ultimo = evento;
+                    fila.consumido(evento);            // conta no latch do servidor
                 }
             } catch (InterruptedException e) {
                 System.out.println("Consumidor de fila terminado.");
             } catch (IOException e) {
                 System.err.println("Erro ao enviar evento da fila para o cliente: " + e.getMessage());
+            } finally {
+                fila.cancelar(ultimo);
             }
         });
 

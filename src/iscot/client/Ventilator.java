@@ -60,13 +60,14 @@ public class Ventilator {
     }
 
     public static void main(String[] args) {
-        if (args.length != 3) {
-            System.err.println("Uso: <host> <porto> <area>");
+        if (args.length != 4) {
+            System.err.println("Uso: <host> <porto> <area> <tipo>");
             return;
         }
 
         int porto;
         Areas area = Areas.valueOf(args[2]);
+        Type tipo;
 
         try {
             porto = Integer.parseInt(args[1]);
@@ -75,9 +76,15 @@ public class Ventilator {
             return;
         }
 
+        try {
+            tipo = Type.valueOf(args[3]);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Tipo inexistente: " + args[3] + " (valores: SENSOR, DECIDER, ACTUATOR). Ligacao recusada.");
+            return;
+        }
+
         Ventilator atuador = new Ventilator(area);
 
-        // A escuta de rede corre numa thread separada da GUI
         new Thread(() -> {
             try {
                 Socket socket = new Socket(args[0], porto);
@@ -87,7 +94,7 @@ public class Ventilator {
                 ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
 
                 // Regista-se indicando a ordem que trata
-                RegistrationEvent registo = new RegistrationEvent(area, Type.ACTUATOR, AreaVentilationOrderEvent.class);
+                RegistrationEvent registo = new RegistrationEvent(area, tipo, AreaVentilationOrderEvent.class);
                 saida.writeObject(registo);
                 saida.flush();
 
