@@ -23,31 +23,29 @@ public class LightSensor {
         } else {
             int porto;
             Areas area = Areas.valueOf(args[2]);
-            
-            try{
-                porto = Integer.parseInt(args[1]); 
-            }catch (NumberFormatException e){
-                System.err.println("Porto tem de ser um numero");   
+
+            try {
+                porto = Integer.parseInt(args[1]);
+            } catch (NumberFormatException e) {
+                System.err.println("Porto tem de ser um numero");
                 return;
             }
 
-            try{//pedido de registo do cliente no servidor 
-        
-              Socket socket = new Socket(args[0], porto); //atraves deste socket que o sensor obtém o canal parta enviar e receber inf
-              
-              //objectoutputStream define que são objetos que vão sair do canal
-              ObjectOutputStream saida = new ObjectOutputStream(socket.getOutputStream()); //getoutputStream vai buscar a ligação 
+            ObjectOutputStream saida;   
 
-              RegistrationEvent registo = new RegistrationEvent(area, Type.SENSOR);
+            try {
+                Socket socket = new Socket(args[0], porto);
+                saida = new ObjectOutputStream(socket.getOutputStream());
 
-              saida.writeObject(registo); //manda os dados para a ligação
-              saida.flush();
+                RegistrationEvent registo = new RegistrationEvent(area, Type.SENSOR);
+                saida.writeObject(registo);
+                saida.flush();
 
-              System.out.println("pedido de registo enviado" + registo);
-            }catch(IOException e){
+                System.out.println("pedido de registo enviado" + registo);
+            } catch (IOException e) {
                 System.err.println("nao foi possivel enviar registo" + e.getMessage());
                 return;
-        }
+            }
 
             JFrame janela = new JFrame("Luz em " + area);
             janela.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
@@ -59,8 +57,13 @@ public class LightSensor {
                     0, 100, 1, 50,
                     valor -> {
                         Event ev = new LightSensorEvent(area, valor);
-                        System.out.println(ev);
-                        System.out.println("Mudou para:"+valor);
+                        try {
+                            saida.writeObject(ev);   // escreve o evento na ligação
+                            saida.flush();           // empurra os bytes para o servidor
+                            System.out.println("enviado: " + ev);
+                        } catch (IOException e) {
+                            System.err.println("erro ao enviar evento: " + e.getMessage());
+                        }
                     });
 
             painel.add(sensorControl, BorderLayout.CENTER);
@@ -68,7 +71,6 @@ public class LightSensor {
             janela.setLocationByPlatform(true);
             janela.pack();
             janela.setVisible(true);
-        
+        }
     }
-}
 }

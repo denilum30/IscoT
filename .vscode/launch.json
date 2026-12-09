@@ -3,6 +3,20 @@
   "configurations": [
     {
       "type": "java",
+      "name": "LightingDecider",
+      "request": "launch",
+      "mainClass": "iscot.client.LightingDecider",
+      "projectName": "ProjetoPCD_26_27_IscoT_GUI"
+    },
+    {
+      "type": "java",
+      "name": "IscoTServidor",
+      "request": "launch",
+      "mainClass": "iscot.servidor.IscoTServidor",
+      "projectName": "ProjetoPCD_26_27_IscoT_GUI"
+    },
+    {
+      "type": "java",
       "name": "AirConditioner",
       "request": "launch",
       "mainClass": "iscot.client.AirConditioner",

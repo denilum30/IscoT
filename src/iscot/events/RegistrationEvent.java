@@ -1,33 +1,39 @@
 package iscot.events;
 
 import iscot.enums.Areas; 
-import iscot.enums.Type; //define o tipo de registo (sensor ou atuador) que está a ser registado no sistema
+import iscot.enums.Type;
 
 public class RegistrationEvent extends Event {
-private final Type type; //tipo de registo
+    private final Type type;
+    private final Class<?> targetEventClass; // guarda o tipo de evento/ordem que o cliente trata
 
-//construtor que recebe a area e o tipo de registo como argumentos. O tipo de registo 
-// é guardado na variavel type da classe.
-
-    public RegistrationEvent(Areas area, Type type) {
-        super(area); //chama o construtor da superclasse Event. LocalDateTime é automaticamente atribuido na superclasse neste momento, 
-        //não é necessário passar como argumento.
-        this.type = type; //guarda o tipo
+    // Construtor principal
+    public RegistrationEvent(Areas area, Type type, Class<?> targetEventClass) {
+        super(area);
+        this.type = type;
+        this.targetEventClass = targetEventClass;
     }
 
-    //getter para permitir a letirua do tipo
-    public Type getType() { return type;}
+    // Construtor secundário/conveniência (caso o cliente não especifique uma classe)
+    public RegistrationEvent(Areas area, Type type) {
+        this(area, type, null);
+    }
+
+    public Type getType() { 
+        return type;
+    }
+
+    public Class<?> getTargetEventClass() {
+        return targetEventClass;
+    }
 
     @Override 
-
-    //junta o nome da classe, a area, o momento do evento e o tipo de registo numa string para ser impressa no ecrã.
     public String toString() {
         return "RegistrationEvent{" +
                 "area=" + getArea() +
                 ", timestamp=" + getTimestamp() +
                 ", type=" + type +
+                ", targetEventClass=" + (targetEventClass != null ? targetEventClass.getSimpleName() : "null") +
                 '}';
     }
 }
-
-

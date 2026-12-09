@@ -1,7 +1,9 @@
 package iscot.client;
 
 import java.awt.BorderLayout;
+import java.io.EOFException;
 import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.Socket;
 import java.time.LocalTime;
@@ -45,20 +47,31 @@ public class AirConditioner {
     public void handle(Event e) {
         if (e instanceof AreaTemperatureOrderEvent) {
             AreaTemperatureOrderEvent ordem = (AreaTemperatureOrderEvent) e;
-            ar.setModo(ordem.getMode());
-            if (ordem.getMode() == AirConditioningMode.Frio
-                    || ordem.getMode() == AirConditioningMode.Aquecimento) {
-                ar.setTemperatura(ordem.getTargetTemperature());
-                registar("Ar condicionado em " + ordem.getMode()
+            AirConditioningMode modo = ordem.getMode();
+
+            if (modo == AirConditioningMode.Frio || modo == AirConditioningMode.Aquecimento) {
+                try {
+                    // valida primeiro (o ACIcon so aceita 16 a 30 graus)
+                    ar.setTemperatura(ordem.getTargetTemperature());
+                } catch (IllegalArgumentException ex) {
+                    registar("Ordem ignorada: " + ex.getMessage());
+                    return;
+                }
+                ar.setModo(modo);
+                registar("Ar condicionado em " + modo
                         + " (" + ordem.getTargetTemperature() + " °C)");
             } else {
-                registar("Ar condicionado em " + ordem.getMode());
+                ar.setModo(modo);
+                registar("Ar condicionado em " + modo);
             }
+
         } else if (e instanceof AreaVentilationOrderEvent) {
             AreaVentilationOrderEvent ordem = (AreaVentilationOrderEvent) e;
             AirConditioningMode atual = ar.getModo();
+
+            // Ventilacao so se nao estiver em aquecimento ou frio
             if (atual == AirConditioningMode.Frio || atual == AirConditioningMode.Aquecimento) {
-                System.out.println("Ordem de ventilação ignorada: ar condicionado em " + atual);
+                System.out.println("Ordem de ventilacao ignorada: ar condicionado em " + atual);
             } else if (ordem.isOn()) {
                 ar.setModo(AirConditioningMode.Ventilação);
                 registar("Ar condicionado em Ventilação");
@@ -74,49 +87,61 @@ public class AirConditioner {
         SwingUtilities.invokeLater(() -> historico.append(acao + " - " + hora + "\n"));
     }
 
-    public static void main(String[] args) throws InterruptedException {
+    public static void main(String[] args) {
         if (args.length != 3) {
-            System.err.println("Invalid arguments!");
-        } else {
-           int porto;
-           Areas area = Areas.valueOf(args[2]);
+            System.err.println("Uso: <host> <porto> <area>");
+            return;
+        }
 
-            try{
-                porto = Integer.parseInt(args[1]);
-            }catch(NumberFormatException e){
-                System.err.println("o porto tem de ser um numero");
-            }
+        int porto;
+        Areas area = Areas.valueOf(args[2]);
 
-            try{
+        try {
+            porto = Integer.parseInt(args[1]);
+        } catch (NumberFormatException e) {
+            System.err.println("O porto tem de ser um numero.");
+            return;
+        }
+
+        AirConditioner atuador = new AirConditioner(area);
+
+        new Thread(() -> {
+            try {
                 Socket socket = new Socket(args[0], porto);
 
                 ObjectOutputStream saida = new ObjectOutputStream(socket.getOutputStream());
+                saida.flush();
+                ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
 
-                RegistrationEvent registo = new RegistrationEvent(area, Type.ACTUATOR);
-
-                saida.writeObject(registo);
+                // O ar condicionado trata duas ordens: um registo por cada uma
+                RegistrationEvent registoTemp =
+                        new RegistrationEvent(area, Type.ACTUATOR, AreaTemperatureOrderEvent.class);
+                saida.writeObject(registoTemp);
                 saida.flush();
 
-                System.out.println("pedido de registo enviado" + registo);
-            }catch(IOException e){
-                System.err.println("nao foi possivel enviar registo" + e.getMessage());
+                RegistrationEvent registoVent =
+                        new RegistrationEvent(area, Type.ACTUATOR, AreaVentilationOrderEvent.class);
+                saida.writeObject(registoVent);
+                saida.flush();
+
+                System.out.println("Pedidos de registo enviados: " + registoTemp + " e " + registoVent);
+
+                while (true) {
+                    Object recebido = entrada.readObject();
+                    if (recebido instanceof Event) {
+                        Event evento = (Event) recebido;
+                        System.out.println("Atuador recebeu ordem: " + evento);
+                        atuador.handle(evento);
+                    }
+                }
+
+            } catch (EOFException e) {
+                System.out.println("Ligacao ao servidor terminada.");
+            } catch (IOException e) {
+                System.err.println("Nao foi possivel manter a ligacao: " + e.getMessage());
+            } catch (ClassNotFoundException e) {
+                System.err.println("Objeto recebido nao reconhecido: " + e.getMessage());
             }
-            AirConditioner atuador = new AirConditioner(area);
-
-            Thread.sleep(2000);
-            atuador.handle(new AreaTemperatureOrderEvent(area, AirConditioningMode.Frio, 22));
-
-            Thread.sleep(3000);
-            atuador.handle(new AreaVentilationOrderEvent(area, true));   // deve ser ignorada porque o ar condicionado está em Frio
-
-            Thread.sleep(3000);
-            atuador.handle(new AreaTemperatureOrderEvent(area, AirConditioningMode.Desligado, 0));
-
-            Thread.sleep(3000);
-            atuador.handle(new AreaVentilationOrderEvent(area, true));   // agora já liga
-
-            Thread.sleep(5000);
-            atuador.handle(new AreaVentilationOrderEvent(area, false));
-        }
+        }).start();
     }
 }
