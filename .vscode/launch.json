@@ -1,121 +1,54 @@
 {
   "version": "0.2.0",
   "configurations": [
-    {
-      "type": "java",
-      "name": "LightingDecider",
-      "request": "launch",
-      "mainClass": "iscot.client.LightingDecider",
-      "projectName": "ProjetoPCD_26_27_IscoT_GUI"
-    },
-    {
-      "type": "java",
-      "name": "IscoTServidor",
-      "request": "launch",
-      "mainClass": "iscot.servidor.IscoTServidor",
-      "projectName": "ProjetoPCD_26_27_IscoT_GUI"
-    },
-    {
-      "type": "java",
-      "name": "AirConditioner",
-      "request": "launch",
-      "mainClass": "iscot.client.AirConditioner",
-      "console": "integratedTerminal",
-      "args": [
-        "localhost",
-        "8080",
-        "LivingRoom"
-      ]
-    },
-    {
-      "type": "java",
-      "name": "LightActuator",
-      "request": "launch",
-      "mainClass": "iscot.client.LightActuator",
-      "console": "integratedTerminal",
-      "args": [
-        "localhost",
-        "8080",
-        "LivingRoom"
-      ]
-    },
-    {
-      "type": "java",
-      "name": "Ventilator",
-      "request": "launch",
-      "mainClass": "iscot.client.Ventilator",
-      "console": "integratedTerminal",
-      "args": [
-        "localhost",
-        "8080",
-        "LivingRoom"
-      ]
-    },
-    {
-      "type": "java",
-      "name": "Irrigation",
-      "request": "launch",
-      "mainClass": "iscot.client.Irrigation",
-      "console": "integratedTerminal",
-      "args": [
-        "localhost",
-        "8080",
-        "Garden"
-      ]
-    },
-    {
-      "type": "java",
-      "name": "TemperatureSensor",
-      "request": "launch",
-      "mainClass": "iscot.client.TemperatureSensor",
-      "console": "integratedTerminal",
-      "args": [
-        "localhost",
-        "8080",
-        "LivingRoom"
-      ]
-    },
-    {
-      "type": "java",
-      "name": "HumiditySensor",
-      "request": "launch",
-      "mainClass": "iscot.client.HumiditySensor",
-      "console": "integratedTerminal",
-      "args": [
-        "localhost",
-        "8080",
-        "LivingRoom"
-      ]
-    },
-    {
-      "type": "java",
-      "name": "LightSensor",
-      "request": "launch",
-      "console": "integratedTerminal",
-      "mainClass": "iscot.client.LightSensor",
-      "args": [
-        "localhost",
-        "8080",
-        "LivingRoom"
-      ]
-    },
-    {
-      "type": "java",
-      "name": "GroundMoistureSensor",
-      "request": "launch",
-      "mainClass": "iscot.client.GroundMoistureSensor",
-      "console": "integratedTerminal",
-      "args": [
-        "localhost",
-        "8080",
-        "Garden"
-      ]
-    },
-    {
-      "type": "java",
-      "name": "Teste (eventos)",
-      "request": "launch",
-      "mainClass": "iscot.events.Teste"
-    }
+    { "type": "java", "name": "Servidor", "request": "launch", "projectName": "IscoT_54ca1ce8",
+      "mainClass": "iscot.servidor.IscoTServidor", "args": "8080" },
+
+    { "type": "java", "name": "Decisor Luz Garden", "request": "launch", "projectName": "IscoT_54ca1ce8",
+      "mainClass": "iscot.client.LightingDecider", "args": "localhost 8080 Garden DECIDER" },
+    { "type": "java", "name": "Atuador Luz Garden", "request": "launch", "projectName": "IscoT_54ca1ce8",
+      "mainClass": "iscot.client.LightActuator", "args": "localhost 8080 Garden ACTUATOR" },
+    { "type": "java", "name": "Atuador Luz Garden 2", "request": "launch", "projectName": "IscoT_54ca1ce8",
+      "mainClass": "iscot.client.LightActuator", "args": "localhost 8080 Garden ACTUATOR" },
+    { "type": "java", "name": "Sensor Luz Garden", "request": "launch", "projectName": "IscoT_54ca1ce8",
+      "mainClass": "iscot.client.LightSensor", "args": "localhost 8080 Garden SENSOR" },
+
+    { "type": "java", "name": "Decisor Temp LivingRoom", "request": "launch", "projectName": "IscoT_54ca1ce8",
+      "mainClass": "iscot.client.TemperatureDecider", "args": "localhost 8080 LivingRoom DECIDER" },
+    { "type": "java", "name": "AC LivingRoom", "request": "launch", "projectName": "IscoT_54ca1ce8",
+      "mainClass": "iscot.client.AirConditioner", "args": "localhost 8080 LivingRoom ACTUATOR" },
+    { "type": "java", "name": "Sensor Temp LivingRoom", "request": "launch", "projectName": "IscoT_54ca1ce8",
+      "mainClass": "iscot.client.TemperatureSensor", "args": "localhost 8080 LivingRoom SENSOR" },
+
+    { "type": "java", "name": "Decisor Humidade WC", "request": "launch", "projectName": "IscoT_54ca1ce8",
+      "mainClass": "iscot.client.VentilationDecider", "args": "localhost 8080 WC DECIDER" },
+    { "type": "java", "name": "Ventilador WC", "request": "launch", "projectName": "IscoT_54ca1ce8",
+      "mainClass": "iscot.client.Ventilator", "args": "localhost 8080 WC ACTUATOR" },
+    { "type": "java", "name": "Sensor Humidade WC", "request": "launch", "projectName": "IscoT_54ca1ce8",
+      "mainClass": "iscot.client.HumiditySensor", "args": "localhost 8080 WC SENSOR" },
+
+    { "type": "java", "name": "Decisor Rega Garden", "request": "launch", "projectName": "IscoT_54ca1ce8",
+      "mainClass": "iscot.client.IrrigationDecider", "args": "localhost 8080 Garden DECIDER" },
+    { "type": "java", "name": "Rega Garden", "request": "launch", "projectName": "IscoT_54ca1ce8",
+      "mainClass": "iscot.client.Irrigation", "args": "localhost 8080 Garden ACTUATOR" },
+    { "type": "java", "name": "Sensor Solo Garden", "request": "launch", "projectName": "IscoT_54ca1ce8",
+      "mainClass": "iscot.client.GroundMoistureSensor", "args": "localhost 8080 Garden SENSOR" }
+  ],
+  "compounds": [
+    { "name": "Demo Luz", "stopAll": true,
+      "configurations": ["Decisor Luz Garden", "Atuador Luz Garden", "Sensor Luz Garden"] },
+    { "name": "Demo Temperatura", "stopAll": true,
+      "configurations": ["Decisor Temp LivingRoom", "AC LivingRoom", "Sensor Temp LivingRoom"] },
+    { "name": "Demo Humidade", "stopAll": true,
+      "configurations": ["Decisor Humidade WC", "Ventilador WC", "Sensor Humidade WC"] },
+    { "name": "Demo Rega", "stopAll": true,
+      "configurations": ["Decisor Rega Garden", "Rega Garden", "Sensor Solo Garden"] },
+    { "name": "Demo 2 Atuadores", "stopAll": true,
+      "configurations": ["Decisor Luz Garden", "Atuador Luz Garden", "Atuador Luz Garden 2", "Sensor Luz Garden"] },
+    { "name": "Demo Tudo", "stopAll": true,
+      "configurations": ["Decisor Luz Garden", "Atuador Luz Garden", "Sensor Luz Garden",
+                         "Decisor Temp LivingRoom", "AC LivingRoom", "Sensor Temp LivingRoom",
+                         "Decisor Humidade WC", "Ventilador WC", "Sensor Humidade WC",
+                         "Decisor Rega Garden", "Rega Garden", "Sensor Solo Garden"] }
   ]
 }

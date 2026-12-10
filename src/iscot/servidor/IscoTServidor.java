@@ -21,16 +21,18 @@ public class IscoTServidor {
     // Uma fila por topico (area:classe do evento)
     private final Map<String, EventQueue> filasPorTopico = new HashMap<>();
 
-    public static void main(String[] args) {
-        if (args.length != 1) {
+    public static void main(String[] args) { // vai validar o porto que é dado como argumento
+        if (args.length != 1) { //se não vier nenhum argumento ou vierem mais que um, vai pedir o porto e termina
             System.out.println("Insira o porto do servidor");
             return;
         }
 
         int porto;
+
+        
         try {
             porto = Integer.parseInt(args[0]);
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException e) { //se forem dados letras vai dar erro
             System.err.println("Porto tem de ser um número");
             return;
         }
