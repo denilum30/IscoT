@@ -13,21 +13,24 @@ public class EventQueue {
     // PROVISORIO: o enunciado fala num tempo de espera pre definido mas nao da o valor.
     private static final int TEMPO_ESPERA_MS = 3000;
 
-    private final Queue<Event> pendentes = new LinkedList<>();
+    private final Queue<Event> pendentes = new LinkedList<>(); //eventos pendentes
     private Event atual = null;                       // evento a cabeca da fila
     private ModifiedCountdownLatch latchAtual = null; // conta quantos ja o consumiram
-    private int subscritores = 0;
+    private int subscritores = 0; //clientes ouvintes
 
     // Chamado quando um evento e publicado (sensor ou decisor, atraves do servidor)
     public synchronized void put(Event evento) {
-        pendentes.add(evento);
-        notifyAll();
+        pendentes.add(evento); //poe o evento na fila
+        notifyAll(); //acorda a thread despachante
     }
 
     public synchronized Event subscrever() {
         subscritores++;
         return atual;
     }
+
+    //O consumidor de um cliente espera até haver um evento à cabeça que ainda não tratou. 
+    //O atual == ultimo impede o mesmo cliente de consumir duas vezes o mesmo evento enquanto os outros não acabam.
 
     public synchronized Event get(Event ultimo) throws InterruptedException {
         while (atual == null || atual == ultimo) {
@@ -40,8 +43,9 @@ public class EventQueue {
         if (evento == atual && latchAtual != null) {
             latchAtual.countdown();
         }
-    }
-
+    } 
+    
+    //O cliente caiu,se ainda não tinha consumido o evento à cabeça, conta-se como consumido para ninguém ficar à espera dele
     public synchronized void cancelar(Event ultimo) {
         subscritores--;
         if (atual != null && atual != ultimo && latchAtual != null) {
@@ -49,6 +53,7 @@ public class EventQueue {
         }
     }
 
+    // espera por um evento pendente, torna-o o evento atual, cria o latch com o número de subscritos e acorda os consumidores
     private synchronized ModifiedCountdownLatch avancar() throws InterruptedException {
         while (pendentes.isEmpty()) {
             wait();
@@ -71,8 +76,8 @@ public class EventQueue {
             try {
                 while (true) {
                     ModifiedCountdownLatch latch = avancar();
-                    latch.await(TEMPO_ESPERA_MS); // fora do cadeado da fila
-                    concluir();
+                    latch.await(TEMPO_ESPERA_MS); // fora do cadeado da fila para nao ficar tudo parado
+                    concluir(); // atual = null, notifyAll
                 }
             } catch (InterruptedException e) {
                 System.out.println("Despachante de fila terminado.");
