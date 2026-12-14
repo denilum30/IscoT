@@ -17,6 +17,7 @@ import javax.swing.SwingUtilities;
 import iscot.client.gui.ACIcon;
 import iscot.enums.AirConditioningMode;
 import iscot.enums.Areas;
+import iscot.enums.DeviceType;
 import iscot.enums.Type;
 import iscot.events.AreaTemperatureOrderEvent;
 import iscot.events.AreaVentilationOrderEvent;
@@ -44,6 +45,7 @@ public class AirConditioner {
         janela.setVisible(true);
     }
 
+    // O ar condicionado trata duas ordens, temperatura (frio, aquecimento ou desligar) e ventilacao
     public void handle(Event e) {
         if (e instanceof AreaTemperatureOrderEvent) {
             AreaTemperatureOrderEvent ordem = (AreaTemperatureOrderEvent) e;
@@ -58,11 +60,14 @@ public class AirConditioner {
                     return;
                 }
                 ar.setModo(modo);
-                registar("Ar condicionado em " + modo
-                        + " (" + ordem.getTargetTemperature() + " °C)");
+                registar("Ar condicionado em " + modo + " (" + ordem.getTargetTemperature() + " °C)");
             } else {
                 ar.setModo(modo);
-                registar("Ar condicionado em " + modo);
+                if (modo == AirConditioningMode.Desligado) {
+                    registar("Ar condicionado desligado");
+                } else {
+                    registar("Ar condicionado em " + modo);
+                }
             }
 
         } else if (e instanceof AreaVentilationOrderEvent) {
@@ -75,16 +80,21 @@ public class AirConditioner {
             } else if (ordem.isOn()) {
                 ar.setModo(AirConditioningMode.Ventilação);
                 registar("Ar condicionado em Ventilação");
-            } else {
+            } else if (atual == AirConditioningMode.Ventilação) {
+                // so desliga se estava em ventilacao
                 ar.setModo(AirConditioningMode.Desligado);
                 registar("Ar condicionado desligado");
             }
         }
     }
 
-    private void registar(String acao) {
-        String hora = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
-        SwingUtilities.invokeLater(() -> historico.append(acao + " - " + hora + "\n"));
+    private void registar(final String acao) {
+        final String hora = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
+        SwingUtilities.invokeLater(new Runnable() {
+            public void run() {
+                historico.append(acao + " - " + hora + "\n");
+            }
+        });
     }
 
     public static void main(String[] args) {
@@ -94,9 +104,6 @@ public class AirConditioner {
         }
 
         int porto;
-        Areas area = Areas.valueOf(args[2]);
-        Type tipo;
-
         try {
             porto = Integer.parseInt(args[1]);
         } catch (NumberFormatException e) {
@@ -104,51 +111,62 @@ public class AirConditioner {
             return;
         }
 
+        Areas area;
         try {
-            tipo = Type.valueOf(args[3]);
+            area = Areas.valueOf(args[2]);
         } catch (IllegalArgumentException e) {
-            System.err.println("Tipo inexistente: " + args[3] + " (valores: SENSOR, DECIDER, ACTUATOR). Ligacao recusada.");
+            System.err.println("Area inexistente: " + args[2] + " (valores: Kitchen, WC, LivingRoom, BedRoom, Garden). Ligacao recusada.");
             return;
         }
 
-        AirConditioner atuador = new AirConditioner(area);
+        // o tipo tem de existir e tem de ser o deste dispositivo, senao a ligacao e recusada
+        DeviceType tipo;
+        try {
+            tipo = DeviceType.valueOf(args[3]);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Tipo inexistente: " + args[3] + ". Ligacao recusada.");
+            return;
+        }
+        if (tipo != DeviceType.AIR_CONDITIONER) {
+            System.err.println("Este programa e do tipo AIR_CONDITIONER, nao de " + tipo + ". Ligacao recusada.");
+            return;
+        }
 
-        new Thread(() -> {
-            try {
-                Socket socket = new Socket(args[0], porto);
+        final AirConditioner atuador = new AirConditioner(area);
 
-                ObjectOutputStream saida = new ObjectOutputStream(socket.getOutputStream());
-                saida.flush();
-                ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
+        // A escuta de rede corre numa thread separada da GUI
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    Socket socket = new Socket(args[0], porto);
 
-                // O ar condicionado trata DUAS ordens: um registo por cada uma
-                RegistrationEvent registoTemp =
-                        new RegistrationEvent(area, tipo, AreaTemperatureOrderEvent.class);
-                saida.writeObject(registoTemp);
-                saida.flush();
+                    ObjectOutputStream saida = new ObjectOutputStream(socket.getOutputStream());
+                    saida.flush();
+                    ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
 
-                RegistrationEvent registoVent =
-                        new RegistrationEvent(area, tipo, AreaVentilationOrderEvent.class);
-                saida.writeObject(registoVent);
-                saida.flush();
+                    // Regista-se indicando a area e o tipo de dispositivo
+                    RegistrationEvent registo = new RegistrationEvent(area, Type.ACTUATOR, tipo);
+                    saida.writeObject(registo);
+                    saida.flush();
 
-                System.out.println("Pedidos de registo enviados: " + registoTemp + " e " + registoVent);
+                    System.out.println("Pedido de registo enviado: " + registo);
 
-                while (true) {
-                    Object recebido = entrada.readObject();
-                    if (recebido instanceof Event) {
-                        Event evento = (Event) recebido;
-                        System.out.println("Atuador recebeu ordem: " + evento);
-                        atuador.handle(evento);
+                    while (true) {
+                        Object recebido = entrada.readObject();
+                        if (recebido instanceof Event) {
+                            Event evento = (Event) recebido;
+                            System.out.println("Atuador recebeu ordem: " + evento);
+                            atuador.handle(evento);
+                        }
                     }
-                }
 
-            } catch (EOFException e) {
-                System.out.println("Ligacao ao servidor terminada.");
-            } catch (IOException e) {
-                System.err.println("Nao foi possivel manter a ligacao: " + e.getMessage());
-            } catch (ClassNotFoundException e) {
-                System.err.println("Objeto recebido nao reconhecido: " + e.getMessage());
+                } catch (EOFException e) {
+                    System.out.println("Ligacao ao servidor terminada.");
+                } catch (IOException e) {
+                    System.err.println("Nao foi possivel manter a ligacao: " + e.getMessage());
+                } catch (ClassNotFoundException e) {
+                    System.err.println("Objeto recebido nao reconhecido: " + e.getMessage());
+                }
             }
         }).start();
     }

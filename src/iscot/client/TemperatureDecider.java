@@ -8,19 +8,17 @@ import java.net.Socket;
 
 import iscot.enums.AirConditioningMode;
 import iscot.enums.Areas;
+import iscot.enums.DeviceType;
 import iscot.enums.Type;
 import iscot.events.AreaTemperatureOrderEvent;
 import iscot.events.RegistrationEvent;
 import iscot.events.TemperatureSensorEvent;
 
 public class TemperatureDecider {
- // valor nao vem do enunciado, confirmar com o stor
-    // o enunciado diz so "ultrapassagem de dada temperatura"
-    // o enunciado nao diz que temperatura alvo usar (tem de estar entre 16 e 30, limite do ACIcon)
-    // O enunciado nao pede ordens de desligar, por isso este decisor so envia Frio ou Aquecimento.
-    
-    private static final double TEMPERATURA_MAXIMA = 26.0;   // acima disto: frio
-    private static final double TEMPERATURA_MINIMA = 18.0;   // abaixo disto: aquecimento
+
+    // as temperaturas alvo tem de estar entre 16 e 30 (limite do ACIcon)
+    private static final double TEMPERATURA_MAXIMA = 26.0;   // acima disto frio
+    private static final double TEMPERATURA_MINIMA = 18.0;   // abaixo disto aquecimento
     private static final double ALVO_FRIO = 24.0;
     private static final double ALVO_AQUECIMENTO = 21.0;
 
@@ -31,9 +29,6 @@ public class TemperatureDecider {
         }
 
         int porto;
-        Areas area = Areas.valueOf(args[2]);
-        Type tipo;
-
         try {
             porto = Integer.parseInt(args[1]);
         } catch (NumberFormatException e) {
@@ -41,12 +36,27 @@ public class TemperatureDecider {
             return;
         }
 
+        Areas area;
         try {
-            tipo = Type.valueOf(args[3]);
+            area = Areas.valueOf(args[2]);
         } catch (IllegalArgumentException e) {
-            System.err.println("Tipo inexistente: " + args[3] + " (valores: SENSOR, DECIDER, ACTUATOR). Ligacao recusada.");
+            System.err.println("Area inexistente: " + args[2] + " (valores: Kitchen, WC, LivingRoom, BedRoom, Garden). Ligacao recusada.");
             return;
         }
+
+        DeviceType tipo;
+        try {
+            tipo = DeviceType.valueOf(args[3]);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Tipo inexistente: " + args[3] + ". Ligacao recusada.");
+            return;
+        }
+        if (tipo != DeviceType.TEMPERATURE_DECIDER) {
+            System.err.println("Este programa e do tipo TEMPERATURE_DECIDER, nao de " + tipo + ". Ligacao recusada.");
+            return;
+        }
+
+        AirConditioningMode modoAtual = AirConditioningMode.Desligado;
 
         try {
             Socket socket = new Socket(args[0], porto);
@@ -55,14 +65,11 @@ public class TemperatureDecider {
             saida.flush();
             ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
 
-            RegistrationEvent registo = new RegistrationEvent(area, tipo, TemperatureSensorEvent.class);
+            RegistrationEvent registo = new RegistrationEvent(area, Type.DECIDER, tipo);
             saida.writeObject(registo);
             saida.flush();
 
             System.out.println("Decisor de temperatura ligado e registado na area: " + area);
-            System.out.println("[PROVISORIO] frio acima de " + TEMPERATURA_MAXIMA + " (alvo " + ALVO_FRIO
-                    + "), aquecimento abaixo de " + TEMPERATURA_MINIMA + " (alvo " + ALVO_AQUECIMENTO
-                    + "); valores nao definidos no enunciado");
 
             while (true) {
                 Object recebido = entrada.readObject();
@@ -72,15 +79,24 @@ public class TemperatureDecider {
                     double temp = sensorEvent.getValue();
                     System.out.println("Decisor recebeu temperatura: " + temp + " °C");
 
-                    AreaTemperatureOrderEvent ordem = null;
+                    AirConditioningMode novoModo;
+                    double alvo = 0;
 
                     if (temp > TEMPERATURA_MAXIMA) {
-                        ordem = new AreaTemperatureOrderEvent(area, AirConditioningMode.Frio, ALVO_FRIO);
+                        novoModo = AirConditioningMode.Frio;
+                        alvo = ALVO_FRIO;
                     } else if (temp < TEMPERATURA_MINIMA) {
-                        ordem = new AreaTemperatureOrderEvent(area, AirConditioningMode.Aquecimento, ALVO_AQUECIMENTO);
+                        novoModo = AirConditioningMode.Aquecimento;
+                        alvo = ALVO_AQUECIMENTO;
+                    } else {
+                        novoModo = AirConditioningMode.Desligado;
                     }
 
-                    if (ordem != null) {
+                    // frio ou aquecimento quando passa os limites, desligado quando volta ao normal
+                    if (novoModo != modoAtual) {
+                        modoAtual = novoModo;
+                        AreaTemperatureOrderEvent ordem = new AreaTemperatureOrderEvent(area, novoModo, alvo);
+
                         saida.writeObject(ordem);
                         saida.flush();
                         System.out.println("Decisor enviou ordem: " + ordem);

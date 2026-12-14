@@ -8,26 +8,32 @@ import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
 
-import iscot.enums.Type;
 import iscot.events.Event;
 import iscot.events.RegistrationEvent;
 
-// handler do servidor para uma ligação, uma thread por cliente
+// handler do servidor para uma ligação, uma thread por cliente como pede o enunciado
 public class DealWithCliente extends Thread {
 
     // a socket é a ligação com este cliente, o servidor serve para registar e encaminhar eventos
     private final Socket cliente;
     private final IscoTServidor servidor;
+    // identificador unico deste cliente, é dado pelo servidor quando o cliente se liga
+    private final int id;
     // escreve objetos para o cliente, a entrada fica local ao run porque só esta thread lê
     private ObjectOutputStream saida;
 
-    // um cliente pode registar se em varias chaves,
+    // um cliente pode ouvir varios topicos, o ar condicionado ouve dois
     // por isso pode ter varias threads consumidoras, so esta thread lhes mexe
     private final List<Thread> consumidores = new ArrayList<>();
 
-    public DealWithCliente(Socket cliente, IscoTServidor servidor) {
+    public DealWithCliente(Socket cliente, IscoTServidor servidor, int id) {
         this.cliente = cliente;
         this.servidor = servidor;
+        this.id = id;
+    }
+
+    public int getID() {
+        return id;
     }
 
     // corre na thread deste cliente e lê tudo o que ele envia até a ligação acabar
@@ -44,18 +50,21 @@ public class DealWithCliente extends Thread {
                 // o readobject bloqueia até o cliente enviar alguma coisa
                 Object recebido = ligacao.readObject();
 
-                // o primeiro objeto de cada cliente é o pedido de registo, o ar condicionado envia dois
+                // o primeiro objeto de cada cliente é o pedido de registo
                 if (recebido instanceof RegistrationEvent) {
                     RegistrationEvent registo = (RegistrationEvent) recebido;
-                    // o servidor guarda o cliente no mapa certo
-                    servidor.registarCliente(registo, this);
 
-                    // atuador ou decisor passa a ouvir a fila desta chave
-                    boolean consome = registo.getType() == Type.DECIDER || registo.getType() == Type.ACTUATOR;
-                    // os sensores só publicam, por isso não têm thread consumidora
-                    if (consome && registo.getTargetEventClass() != null) {
-                        String chave = registo.getArea().name() + ":" + registo.getTargetEventClass().getName();
-                        iniciarConsumidorDeFila(chave);
+                    // o servidor guarda o cliente no mapa certo, se o tipo for inválido recusa a ligação
+                    if (!servidor.registarCliente(registo, this)) {
+                        System.out.println("Ligação recusada ao cliente " + id);
+                        return;
+                    }
+
+                    // decisores e atuadores passam a ouvir os topicos que lhes dizem respeito
+                    // os sensores só publicam, por isso a lista vem vazia e não têm thread consumidora
+                    String[] topicos = servidor.topicosConsumidos(registo.getDeviceType());
+                    for (String topico : topicos) {
+                        iniciarConsumidorDeFila(registo.getArea().name() + ":" + topico);
                     }
 
                 // qualquer outro evento é uma leitura de sensor ou uma ordem de decisor e vai para a fila do tópico
@@ -68,17 +77,17 @@ public class DealWithCliente extends Thread {
             }
         // eof quer dizer que o cliente fechou a ligação normalmente
         } catch (EOFException e) {
-            System.out.println("Ligação fechada pelo cliente.");
+            System.out.println("Ligação fechada pelo cliente " + id);
         // ioexception acontece por exemplo quando o cliente é fechado à força
         } catch (IOException e) {
-            System.err.println("Erro na ligação: " + e.getMessage());
+            System.err.println("Erro na ligação do cliente " + id + ": " + e.getMessage());
         } catch (ClassNotFoundException e) {
             System.err.println("Classe recebida não reconhecida: " + e.getMessage());
         // o finally corre sempre quando a ligação acaba, seja qual for o motivo
         } finally {
             // interrompe os consumidores parados no wait da fila para terminarem
             for (Thread t : consumidores) {
-                t.interrupt();   // termina todos os consumidores se a ligacao cair
+                t.interrupt();
             }
             try {
                 // tira o cliente dos mapas do servidor e fecha a socket
@@ -90,38 +99,39 @@ public class DealWithCliente extends Thread {
         }
     }
 
-    // cada subscrição tem a sua thread consumidora, o ar condicionado tem duas
+    // cada subscrição tem a sua thread consumidora
     private void iniciarConsumidorDeFila(String chave) {
-        EventQueue fila = servidor.obterFila(chave);
+        final EventQueue fila = servidor.obterFila(chave);
 
         // subscrever conta este cliente no latch dos próximos eventos e devolve o evento que já estava à cabeça, esse não conta
         // faz se logo aqui, na thread do handler, antes de chegar qualquer evento
-        Event inicial = fila.subscrever();
+        final Event inicial = fila.subscrever();
 
         // esta thread entrega ao cliente os eventos da fila, um de cada vez
-        Thread consumidor = new Thread(() -> {
-            Event ultimo = inicial;   // ultimo evento ja tratado por este cliente
-            try {
-                // o ciclo acaba quando o finally do run interrompe esta thread
-                while (!Thread.currentThread().isInterrupted()) {
-                    Event evento = fila.get(ultimo);   // espera por um evento novo a cabeca da fila
-                    enviarEvento(evento);              // entrega ao cliente remoto
-                    // guarda o evento para o get não o devolver outra vez enquanto os outros clientes ainda o consomem
-                    ultimo = evento;
-                    fila.consumido(evento);            // conta no latch do servidor
+        Thread consumidor = new Thread() {
+            public void run() {
+                Event ultimo = inicial;
+                try {
+                    while (true) {
+                        Event evento = fila.get(ultimo);   // espera por um evento novo à cabeça da fila
+                        enviarEvento(evento);              // entrega ao cliente remoto
+                        // guarda o evento para o get não o devolver outra vez enquanto os outros clientes ainda o consomem
+                        ultimo = evento;
+                        fila.consumido(evento);            // conta no latch do servidor
+                    }
+                // a interrupção vem do finally do run quando a ligação acaba
+                } catch (InterruptedException e) {
+                    System.out.println("Consumidor de fila terminado.");
+                // falhou a escrever, o cliente provavelmente caiu
+                } catch (IOException e) {
+                    System.err.println("Erro ao enviar evento da fila para o cliente: " + e.getMessage());
+                } finally {
+                    // o cancelar tira este cliente da contagem
+                    // se ainda não tinha consumido o evento à cabeça conta como consumido para ninguém ficar à espera dele
+                    fila.cancelar(ultimo);
                 }
-            // a interrupção vem do finally do run quando a ligação acaba
-            } catch (InterruptedException e) {
-                System.out.println("Consumidor de fila terminado.");
-            // falhou a escrever, o cliente provavelmente caiu
-            } catch (IOException e) {
-                System.err.println("Erro ao enviar evento da fila para o cliente: " + e.getMessage());
-            // o cancelar tira este cliente da contagem
-            // se ainda não tinha consumido o evento à cabeça conta como consumido para ninguém ficar à espera dele
-            } finally {
-                fila.cancelar(ultimo);
             }
-        });
+        };
 
         // guarda a thread para o finally do run a poder interromper
         consumidores.add(consumidor);

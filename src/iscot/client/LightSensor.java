@@ -10,6 +10,7 @@ import javax.swing.JPanel;
 
 import iscot.client.gui.SensorControl;
 import iscot.enums.Areas;
+import iscot.enums.DeviceType;
 import iscot.enums.Type;
 import iscot.events.Event;
 import iscot.events.LightSensorEvent;
@@ -24,9 +25,6 @@ public class LightSensor {
         }
 
         int porto;
-        Areas area = Areas.valueOf(args[2]);
-        Type tipo;
-
         try {
             porto = Integer.parseInt(args[1]);
         } catch (NumberFormatException e) {
@@ -34,10 +32,23 @@ public class LightSensor {
             return;
         }
 
+        Areas area;
         try {
-            tipo = Type.valueOf(args[3]);
+            area = Areas.valueOf(args[2]);
         } catch (IllegalArgumentException e) {
-            System.err.println("Tipo inexistente: " + args[3] + " (valores: SENSOR, DECIDER, ACTUATOR). Ligacao recusada.");
+            System.err.println("Area inexistente: " + args[2] + " (valores: Kitchen, WC, LivingRoom, BedRoom, Garden). Ligacao recusada.");
+            return;
+        }
+
+        DeviceType tipo;
+        try {
+            tipo = DeviceType.valueOf(args[3]);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Tipo inexistente: " + args[3] + ". Ligacao recusada.");
+            return;
+        }
+        if (tipo != DeviceType.LIGHT_SENSOR) {
+            System.err.println("Este programa e do tipo LIGHT_SENSOR, nao de " + tipo + ". Ligacao recusada.");
             return;
         }
 
@@ -47,7 +58,7 @@ public class LightSensor {
             Socket socket = new Socket(args[0], porto);
             saida = new ObjectOutputStream(socket.getOutputStream());
 
-            RegistrationEvent registo = new RegistrationEvent(area, tipo);
+            RegistrationEvent registo = new RegistrationEvent(area, Type.SENSOR, tipo);
             saida.writeObject(registo);
             saida.flush();
 

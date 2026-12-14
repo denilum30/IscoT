@@ -16,6 +16,7 @@ import javax.swing.SwingUtilities;
 
 import iscot.client.gui.IrrigationIcon;
 import iscot.enums.Areas;
+import iscot.enums.DeviceType;
 import iscot.enums.Type;
 import iscot.events.AreaIrrigationOrderEvent;
 import iscot.events.Event;
@@ -54,9 +55,13 @@ public class Irrigation {
         }
     }
 
-    private void registar(String acao) {
-        String hora = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
-        SwingUtilities.invokeLater(() -> historico.append(acao + " - " + hora + "\n"));
+    private void registar(final String acao) {
+        final String hora = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
+        SwingUtilities.invokeLater(new Runnable() {
+            public void run() {
+                historico.append(acao + " - " + hora + "\n");
+            }
+        });
     }
 
     public static void main(String[] args) {
@@ -66,9 +71,6 @@ public class Irrigation {
         }
 
         int porto;
-        Areas area = Areas.valueOf(args[2]);
-        Type tipo;
-
         try {
             porto = Integer.parseInt(args[1]);
         } catch (NumberFormatException e) {
@@ -76,45 +78,62 @@ public class Irrigation {
             return;
         }
 
+        Areas area;
         try {
-            tipo = Type.valueOf(args[3]);
+            area = Areas.valueOf(args[2]);
         } catch (IllegalArgumentException e) {
-            System.err.println("Tipo inexistente: " + args[3] + " (valores: SENSOR, DECIDER, ACTUATOR). Ligacao recusada.");
+            System.err.println("Area inexistente: " + args[2] + " (valores: Kitchen, WC, LivingRoom, BedRoom, Garden). Ligacao recusada.");
             return;
         }
 
-        Irrigation atuador = new Irrigation(area);
+        // o tipo tem de existir e tem de ser o deste dispositivo, senao a ligacao e recusada
+        DeviceType tipo;
+        try {
+            tipo = DeviceType.valueOf(args[3]);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Tipo inexistente: " + args[3] + ". Ligacao recusada.");
+            return;
+        }
+        if (tipo != DeviceType.IRRIGATION_ACTUATOR) {
+            System.err.println("Este programa e do tipo IRRIGATION_ACTUATOR, nao de " + tipo + ". Ligacao recusada.");
+            return;
+        }
 
-        new Thread(() -> {
-            try {
-                Socket socket = new Socket(args[0], porto);
+        final Irrigation atuador = new Irrigation(area);
 
-                ObjectOutputStream saida = new ObjectOutputStream(socket.getOutputStream());
-                saida.flush();
-                ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
+        // A escuta de rede corre numa thread separada da GUI
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    Socket socket = new Socket(args[0], porto);
 
-                // Registaindicando a ordem que trata
-                RegistrationEvent registo = new RegistrationEvent(area, tipo, AreaIrrigationOrderEvent.class);
-                saida.writeObject(registo);
-                saida.flush();
+                    ObjectOutputStream saida = new ObjectOutputStream(socket.getOutputStream());
+                    saida.flush();
+                    ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
 
-                System.out.println("Pedido de registo enviado: " + registo);
+                    // Regista-se indicando a area e o tipo de dispositivo
+                    RegistrationEvent registo = new RegistrationEvent(area, Type.ACTUATOR, tipo);
+                    saida.writeObject(registo);
+                    saida.flush();
 
-                while (true) {
-                    Object recebido = entrada.readObject();
-                    if (recebido instanceof Event) {
-                        Event evento = (Event) recebido;
-                        System.out.println("Atuador recebeu ordem: " + evento);
-                        atuador.handle(evento);
+                    System.out.println("Pedido de registo enviado: " + registo);
+
+                    while (true) {
+                        Object recebido = entrada.readObject();
+                        if (recebido instanceof Event) {
+                            Event evento = (Event) recebido;
+                            System.out.println("Atuador recebeu ordem: " + evento);
+                            atuador.handle(evento);
+                        }
                     }
-                }
 
-            } catch (EOFException e) {
-                System.out.println("Ligacao ao servidor terminada.");
-            } catch (IOException e) {
-                System.err.println("Nao foi possivel manter a ligacao: " + e.getMessage());
-            } catch (ClassNotFoundException e) {
-                System.err.println("Objeto recebido nao reconhecido: " + e.getMessage());
+                } catch (EOFException e) {
+                    System.out.println("Ligacao ao servidor terminada.");
+                } catch (IOException e) {
+                    System.err.println("Nao foi possivel manter a ligacao: " + e.getMessage());
+                } catch (ClassNotFoundException e) {
+                    System.err.println("Objeto recebido nao reconhecido: " + e.getMessage());
+                }
             }
         }).start();
     }

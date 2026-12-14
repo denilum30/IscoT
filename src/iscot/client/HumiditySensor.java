@@ -10,6 +10,7 @@ import javax.swing.JPanel;
 
 import iscot.client.gui.SensorControl;
 import iscot.enums.Areas;
+import iscot.enums.DeviceType;
 import iscot.enums.Type;
 import iscot.events.Event;
 import iscot.events.HumiditySensorEvent;
@@ -24,9 +25,6 @@ public class HumiditySensor {
         }
 
         int porto;
-        Areas area = Areas.valueOf(args[2]);
-        Type tipo;
-
         try {
             porto = Integer.parseInt(args[1]);
         } catch (NumberFormatException e) {
@@ -34,10 +32,24 @@ public class HumiditySensor {
             return;
         }
 
+        Areas area;
         try {
-            tipo = Type.valueOf(args[3]);
+            area = Areas.valueOf(args[2]);
         } catch (IllegalArgumentException e) {
-            System.err.println("Tipo inexistente: " + args[3] + " (valores: SENSOR, DECIDER, ACTUATOR). Ligacao recusada.");
+            System.err.println("Area inexistente: " + args[2] + " (valores: Kitchen, WC, LivingRoom, BedRoom, Garden). Ligacao recusada.");
+            return;
+        }
+
+        // o tipo tem de existir e tem de ser o deste dispositivo, senao a ligacao e recusada
+        DeviceType tipo;
+        try {
+            tipo = DeviceType.valueOf(args[3]);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Tipo inexistente: " + args[3] + ". Ligacao recusada.");
+            return;
+        }
+        if (tipo != DeviceType.HUMIDITY_SENSOR) {
+            System.err.println("Este programa e do tipo HUMIDITY_SENSOR, nao de " + tipo + ". Ligacao recusada.");
             return;
         }
 
@@ -47,7 +59,7 @@ public class HumiditySensor {
             Socket socket = new Socket(args[0], porto);
             saida = new ObjectOutputStream(socket.getOutputStream());
 
-            RegistrationEvent registo = new RegistrationEvent(area, tipo);
+            RegistrationEvent registo = new RegistrationEvent(area, Type.SENSOR, tipo);
             saida.writeObject(registo);
             saida.flush();
 

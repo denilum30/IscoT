@@ -1,39 +1,36 @@
 package iscot.events;
 
-import iscot.enums.Areas; 
+import iscot.enums.Areas;
+import iscot.enums.DeviceType;
 import iscot.enums.Type;
 
+// primeiro objeto que um cliente envia ao servidor, diz em que area esta, que categoria tem
+// e que dispositivo concreto é
 public class RegistrationEvent extends Event {
-    private final Type type;
-    private final Class<?> targetEventClass; // guarda o tipo de evento/ordem que o cliente trata
+    private final Type type;               // sensor, decisor ou atuador
+    private final DeviceType deviceType;   // dispositivo concreto, por exemplo sensor de luz
 
-    // Construtor principal
-    public RegistrationEvent(Areas area, Type type, Class<?> targetEventClass) {
+    public RegistrationEvent(Areas area, Type type, DeviceType deviceType) {
         super(area);
         this.type = type;
-        this.targetEventClass = targetEventClass;
+        this.deviceType = deviceType;
     }
 
-    // Construtor secundário/conveniência (caso o cliente não especifique uma classe)
-    public RegistrationEvent(Areas area, Type type) {
-        this(area, type, null);
-    }
-
-    public Type getType() { 
+    public Type getType() {
         return type;
     }
 
-    public Class<?> getTargetEventClass() {
-        return targetEventClass;
+    public DeviceType getDeviceType() {
+        return deviceType;
     }
 
-    @Override 
+    @Override
     public String toString() {
         return "RegistrationEvent{" +
                 "area=" + getArea() +
                 ", timestamp=" + getTimestamp() +
                 ", type=" + type +
-                ", targetEventClass=" + (targetEventClass != null ? targetEventClass.getSimpleName() : "null") +
+                ", deviceType=" + deviceType +
                 '}';
     }
 }

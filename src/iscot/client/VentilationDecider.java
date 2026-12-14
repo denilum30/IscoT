@@ -7,15 +7,14 @@ import java.io.ObjectOutputStream;
 import java.net.Socket;
 
 import iscot.enums.Areas;
+import iscot.enums.DeviceType;
 import iscot.enums.Type;
 import iscot.events.HumiditySensorEvent;
 import iscot.events.AreaVentilationOrderEvent;
 import iscot.events.RegistrationEvent;
 
 public class VentilationDecider {
- // valor nao vem do enunciado, confirmar com o stor
-// o enunciado diz so "ar humido", sem numero
-// O enunciado nao pede ordens de desligar, por isso este decisor so envia a ordem de ligar.
+
     private static final double HUMIDADE_MAXIMA = 70.0;
 
     public static void main(String[] args) {
@@ -25,9 +24,6 @@ public class VentilationDecider {
         }
 
         int porto;
-        Areas area = Areas.valueOf(args[2]);
-        Type tipo;
-
         try {
             porto = Integer.parseInt(args[1]);
         } catch (NumberFormatException e) {
@@ -35,12 +31,27 @@ public class VentilationDecider {
             return;
         }
 
+        Areas area;
         try {
-            tipo = Type.valueOf(args[3]);
+            area = Areas.valueOf(args[2]);
         } catch (IllegalArgumentException e) {
-            System.err.println("Tipo inexistente: " + args[3] + " (valores: SENSOR, DECIDER, ACTUATOR). Ligacao recusada.");
+            System.err.println("Area inexistente: " + args[2] + " (valores: Kitchen, WC, LivingRoom, BedRoom, Garden). Ligacao recusada.");
             return;
         }
+
+        DeviceType tipo;
+        try {
+            tipo = DeviceType.valueOf(args[3]);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Tipo inexistente: " + args[3] + ". Ligacao recusada.");
+            return;
+        }
+        if (tipo != DeviceType.VENTILATION_DECIDER) {
+            System.err.println("Este programa e do tipo VENTILATION_DECIDER, nao de " + tipo + ". Ligacao recusada.");
+            return;
+        }
+
+        boolean ligado = false;
 
         try {
             Socket socket = new Socket(args[0], porto);
@@ -49,12 +60,11 @@ public class VentilationDecider {
             saida.flush();
             ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
 
-            RegistrationEvent registo = new RegistrationEvent(area, tipo, HumiditySensorEvent.class);
+            RegistrationEvent registo = new RegistrationEvent(area, Type.DECIDER, tipo);
             saida.writeObject(registo);
             saida.flush();
 
             System.out.println("Decisor de ventilacao ligado e registado na area: " + area);
-            System.out.println("[PROVISORIO] limiar = " + HUMIDADE_MAXIMA + " % (valor nao definido no enunciado)");
 
             while (true) {
                 Object recebido = entrada.readObject();
@@ -63,8 +73,12 @@ public class VentilationDecider {
                     HumiditySensorEvent sensorEvent = (HumiditySensorEvent) recebido;
                     System.out.println("Decisor recebeu leitura de humidade: " + sensorEvent.getValue() + " %");
 
-                    if (sensorEvent.getValue() > HUMIDADE_MAXIMA) {
-                        AreaVentilationOrderEvent ordem = new AreaVentilationOrderEvent(area, true);
+                    boolean deveLigar = sensorEvent.getValue() > HUMIDADE_MAXIMA;
+
+                    // liga quando passa o limite e desliga quando volta ao normal
+                    if (deveLigar != ligado) {
+                        ligado = deveLigar;
+                        AreaVentilationOrderEvent ordem = new AreaVentilationOrderEvent(area, deveLigar);
 
                         saida.writeObject(ordem);
                         saida.flush();

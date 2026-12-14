@@ -1,4 +1,3 @@
-
 package iscot.client;
 
 import java.io.EOFException;
@@ -8,6 +7,7 @@ import java.io.ObjectOutputStream;
 import java.net.Socket;
 
 import iscot.enums.Areas;
+import iscot.enums.DeviceType;
 import iscot.enums.Type;
 import iscot.events.LightSensorEvent;
 import iscot.events.AreaLightingOrderEvent;
@@ -15,9 +15,6 @@ import iscot.events.RegistrationEvent;
 
 public class LightingDecider {
 
-   // valor nao vem do enunciado, confirmar com o stor
-    // o enunciado diz so "baixa luminosidade", sem numero
-    // O enunciado nao pede ordens de desligar, por isso este decisor so envia a ordem de ligar.
     private static final double LUZ_MINIMA = 30.0;
 
     public static void main(String[] args) {
@@ -27,9 +24,6 @@ public class LightingDecider {
         }
 
         int porto;
-        Areas area = Areas.valueOf(args[2]);
-        Type tipo;
-
         try {
             porto = Integer.parseInt(args[1]);
         } catch (NumberFormatException e) {
@@ -37,12 +31,28 @@ public class LightingDecider {
             return;
         }
 
+        Areas area;
         try {
-            tipo = Type.valueOf(args[3]);
+            area = Areas.valueOf(args[2]);
         } catch (IllegalArgumentException e) {
-            System.err.println("Tipo inexistente: " + args[3] + " (valores: SENSOR, DECIDER, ACTUATOR). Ligacao recusada.");
+            System.err.println("Area inexistente: " + args[2] + " (valores: Kitchen, WC, LivingRoom, BedRoom, Garden). Ligacao recusada.");
             return;
         }
+
+        DeviceType tipo;
+        try {
+            tipo = DeviceType.valueOf(args[3]);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Tipo inexistente: " + args[3] + ". Ligacao recusada.");
+            return;
+        }
+        if (tipo != DeviceType.LIGHTING_DECIDER) {
+            System.err.println("Este programa e do tipo LIGHTING_DECIDER, nao de " + tipo + ". Ligacao recusada.");
+            return;
+        }
+
+        // estado da ultima ordem enviada: so se envia uma ordem quando o estado muda
+        boolean ligado = false;
 
         try {
             Socket socket = new Socket(args[0], porto);
@@ -51,12 +61,11 @@ public class LightingDecider {
             saida.flush();
             ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
 
-            RegistrationEvent registo = new RegistrationEvent(area, tipo, LightSensorEvent.class);
+            RegistrationEvent registo = new RegistrationEvent(area, Type.DECIDER, tipo);
             saida.writeObject(registo);
             saida.flush();
 
             System.out.println("Decisor de luz ligado e registado na area: " + area);
-            System.out.println("[PROVISORIO] limiar = " + LUZ_MINIMA + " % (valor nao definido no enunciado)");
 
             while (true) {
                 Object recebido = entrada.readObject();
@@ -65,8 +74,12 @@ public class LightingDecider {
                     LightSensorEvent sensorEvent = (LightSensorEvent) recebido;
                     System.out.println("Decisor recebeu leitura de luz: " + sensorEvent.getValue() + " %");
 
-                    if (sensorEvent.getValue() < LUZ_MINIMA) {
-                        AreaLightingOrderEvent ordem = new AreaLightingOrderEvent(area, true);
+                    boolean deveLigar = sensorEvent.getValue() < LUZ_MINIMA;
+
+                    // liga quando passa o limite e desliga quando volta ao normal
+                    if (deveLigar != ligado) {
+                        ligado = deveLigar;
+                        AreaLightingOrderEvent ordem = new AreaLightingOrderEvent(area, deveLigar);
 
                         saida.writeObject(ordem);
                         saida.flush();

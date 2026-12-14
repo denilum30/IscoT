@@ -7,16 +7,14 @@ import java.io.ObjectOutputStream;
 import java.net.Socket;
 
 import iscot.enums.Areas;
+import iscot.enums.DeviceType;
 import iscot.enums.Type;
 import iscot.events.GroundMoistureSensorEvent;
 import iscot.events.AreaIrrigationOrderEvent;
 import iscot.events.RegistrationEvent;
 
 public class IrrigationDecider {
-// valor nao vem do enunciado, confirmar com o stor
-// o enunciado diz so "terra seca", sem numero
-// O enunciado nao pede ordens de desligar, por isso este decisor so envia a ordem de ligar.
-    
+
     private static final double HUMIDADE_SOLO_MINIMA = 30.0;
 
     public static void main(String[] args) {
@@ -26,9 +24,6 @@ public class IrrigationDecider {
         }
 
         int porto;
-        Areas area = Areas.valueOf(args[2]);
-        Type tipo;
-
         try {
             porto = Integer.parseInt(args[1]);
         } catch (NumberFormatException e) {
@@ -36,12 +31,29 @@ public class IrrigationDecider {
             return;
         }
 
+        Areas area;
         try {
-            tipo = Type.valueOf(args[3]);
+            area = Areas.valueOf(args[2]);
         } catch (IllegalArgumentException e) {
-            System.err.println("Tipo inexistente: " + args[3] + " (valores: SENSOR, DECIDER, ACTUATOR). Ligacao recusada.");
+            System.err.println("Area inexistente: " + args[2] + " (valores: Kitchen, WC, LivingRoom, BedRoom, Garden). Ligacao recusada.");
             return;
         }
+
+        // o tipo tem de existir e tem de ser o deste dispositivo, senao a ligacao e recusada
+        DeviceType tipo;
+        try {
+            tipo = DeviceType.valueOf(args[3]);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Tipo inexistente: " + args[3] + ". Ligacao recusada.");
+            return;
+        }
+        if (tipo != DeviceType.IRRIGATION_DECIDER) {
+            System.err.println("Este programa e do tipo IRRIGATION_DECIDER, nao de " + tipo + ". Ligacao recusada.");
+            return;
+        }
+
+        // estado da ultima ordem enviada: so se envia uma ordem quando o estado muda
+        boolean ligado = false;
 
         try {
             Socket socket = new Socket(args[0], porto);
@@ -50,12 +62,11 @@ public class IrrigationDecider {
             saida.flush();
             ObjectInputStream entrada = new ObjectInputStream(socket.getInputStream());
 
-            RegistrationEvent registo = new RegistrationEvent(area, tipo, GroundMoistureSensorEvent.class);
+            RegistrationEvent registo = new RegistrationEvent(area, Type.DECIDER, tipo);
             saida.writeObject(registo);
             saida.flush();
 
             System.out.println("Decisor de rega ligado e registado na area: " + area);
-            System.out.println("[PROVISORIO] limiar = " + HUMIDADE_SOLO_MINIMA + " % (valor nao definido no enunciado)");
 
             while (true) {
                 Object recebido = entrada.readObject();
@@ -64,8 +75,12 @@ public class IrrigationDecider {
                     GroundMoistureSensorEvent sensorEvent = (GroundMoistureSensorEvent) recebido;
                     System.out.println("Decisor recebeu humidade do solo: " + sensorEvent.getValue() + " %");
 
-                    if (sensorEvent.getValue() < HUMIDADE_SOLO_MINIMA) {
-                        AreaIrrigationOrderEvent ordem = new AreaIrrigationOrderEvent(area, true);
+                    boolean deveLigar = sensorEvent.getValue() < HUMIDADE_SOLO_MINIMA;
+
+                    // liga quando passa o limiar e desliga quando volta ao normal
+                    if (deveLigar != ligado) {
+                        ligado = deveLigar;
+                        AreaIrrigationOrderEvent ordem = new AreaIrrigationOrderEvent(area, deveLigar);
 
                         saida.writeObject(ordem);
                         saida.flush();
